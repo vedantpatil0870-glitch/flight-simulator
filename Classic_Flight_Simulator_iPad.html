@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Classic Flight Simulator</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071522;font-family:Arial,Helvetica,sans-serif;touch-action:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;inset:0;pointer-events:none;color:#f2f5ed;text-shadow:0 1px 3px #000}
+.panel{background:rgba(5,13,20,.72);border:1px solid rgba(210,225,225,.35);border-radius:8px;padding:8px 10px;backdrop-filter:blur(4px)}
+#top{position:absolute;top:env(safe-area-inset-top,8px);left:8px;right:8px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+#brand{font-weight:bold;letter-spacing:1px;font-size:12px;color:#d7e7ef}
+#readouts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.metric{min-width:66px;text-align:center;font-size:10px;color:#b9cbd3}
+.metric b{display:block;font-size:17px;color:white;font-variant-numeric:tabular-nums}
+#message{position:absolute;top:78px;left:50%;transform:translateX(-50%);font-size:12px;text-align:center;white-space:nowrap}
+#bottom{position:absolute;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,8px) + 8px);display:flex;justify-content:space-between;align-items:end;gap:8px}
+#controls{display:flex;gap:7px;align-items:end;pointer-events:auto}
+.control{border:1px solid rgba(255,255,255,.45);background:rgba(8,18,27,.78);color:white;border-radius:9px;padding:12px 14px;min-width:55px;font-weight:bold;font-size:13px;touch-action:none;user-select:none}
+.control:active,.control.active{background:rgba(45,105,139,.9)}
+#throttleWrap{width:75px;text-align:center;font-size:10px;color:#d5e0e5;pointer-events:auto}
+#throttle{width:100%;accent-color:#d5e0e5}
+#rightControls{display:flex;gap:6px;pointer-events:auto}
+#viewBtn{min-width:66px}
+#help{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88vw,440px);max-height:80vh;overflow:auto;pointer-events:auto;background:rgba(5,13,20,.93);border:1px solid #8299a7;border-radius:12px;padding:18px;line-height:1.45}
+#help h2{margin:0 0 8px;font-size:20px}#help p{font-size:13px;color:#d7e1e6}#help button{background:#d5e5ec;color:#10212a;border:0;border-radius:8px;padding:12px 18px;font-weight:bold}
+#help .small{font-size:11px;color:#aebfc8}
+@media(min-width:800px){.control{padding:14px 20px}.metric{min-width:78px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="top">
+  <div class="panel"><div id="brand">CLASSIC FLIGHT SIMULATOR</div><div style="font-size:10px;color:#a9bbc5;margin-top:3px">SINGLE-ENGINE TRAINER · FREE FLIGHT</div></div>
+  <div id="readouts">
+   <div class="panel metric">AIRSPEED<b id="ias">0</b>kt</div>
+   <div class="panel metric">ALTITUDE<b id="alt">0</b>ft</div>
+   <div class="panel metric">HEADING<b id="hdg">360</b>°</div>
+   <div class="panel metric">VERT. SPEED<b id="vs">0</b>fpm</div>
+  </div>
+ </div>
+ <div id="message" class="panel">READY · Increase throttle to begin your takeoff roll</div>
+ <div id="bottom">
+  <div id="controls">
+   <button class="control" id="left">◀ LEFT</button>
+   <button class="control" id="right">RIGHT ▶</button>
+   <button class="control" id="up">▲ PITCH</button>
+   <button class="control" id="down">▼</button>
+   <div id="throttleWrap" class="panel">THROTTLE<br><input id="throttle" type="range" min="0" max="100" value="0"></div>
+  </div>
+  <div id="rightControls">
+   <button class="control" id="viewBtn">OUTSIDE</button>
+   <button class="control" id="pauseBtn">PAUSE</button>
+  </div>
+ </div>
+</div>
+<div id="help">
+ <h2>Welcome aboard</h2>
+ <p>A classic-style flight experience, built for touch controls on iPad. Start on the runway at a small regional airport.</p>
+ <p><b>Take off:</b> Set throttle to 100%. Build speed along the runway. Above roughly 55 knots, use PITCH to raise the nose gently.</p>
+ <p><b>Fly:</b> Hold LEFT or RIGHT to bank and turn. Use PITCH / ▼ to climb or descend. Reduce throttle to slow down.</p>
+ <p><b>Views:</b> Tap OUTSIDE to switch between cockpit-style and chase views. Use PAUSE whenever needed.</p>
+ <p class="small">This is an arcade-style simulator, not a certified flight-training device. Best experienced in landscape orientation.</p>
+ <button id="start">START FLIGHT</button>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const $=id=>document.getElementById(id);
+let s={speed:0,alt:0,heading:360,pitch:0,bank:0,vs:0,throttle:0,dist:0,view:0,paused:false,started:false};
+let held={left:false,right:false,up:false,down:false};
+function bindHold(id,key){let el=$(id);const on=e=>{e.preventDefault();held[key]=true;el.classList.add('active')},off=e=>{e.preventDefault();held[key]=false;el.classList.remove('active')};el.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,off))}
+bindHold('left','left');bindHold('right','right');bindHold('up','up');bindHold('down','down');
+$('throttle').addEventListener('input',e=>s.throttle=+e.target.value/100);
+$('viewBtn').onclick=()=>{s.view=1-s.view;$('viewBtn').textContent=s.view?'COCKPIT':'OUTSIDE'};
+$('pauseBtn').onclick=()=>{s.paused=!s.paused;$('pauseBtn').textContent=s.paused?'RESUME':'PAUSE'};
+$('start').onclick=()=>{$('help').style.display='none';s.started=true;s.throttle=0;$('throttle').value=0};
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function update(dt){
+ if(!s.started||s.paused)return;
+ let target=s.throttle*112;
+ s.speed+=(target-s.speed)*dt*.16;
+ let airborne=s.alt>8;
+ if(!airborne){s.dist+=s.speed*dt*.42;if(s.dist>1200&&s.speed>53&&held.up)s.alt+=dt*16}
+ else{
+   let turn=(held.left?-1:0)+(held.right?1:0);
+   s.bank+=(turn*34-s.bank)*dt*1.7;s.bank*=Math.pow(.992,dt*60);
+   s.heading=(s.heading+turn*dt*(s.speed/24)*1.9+360)%360;
+   let pitchInput=(held.up?1:0)-(held.down?1:0);
+   s.pitch=clamp(s.pitch+pitchInput*dt*24,-18,22);
+   if(!pitchInput)s.pitch+=(2-s.pitch)*dt*.12;
+   let lift=(s.speed-43)*.22;
+   s.vs=(lift+s.pitch*15-((s.speed<42)?260:0))*clamp(s.throttle+.15,.15,1.1);
+   s.alt=clamp(s.alt+s.vs*dt/60,0,18000);
+   if(s.alt===0&&s.vs<0){s.speed*=.8;s.pitch=0}
+ }
+ if(!airborne&&s.dist<1200)s.heading=360;
+ $('ias').textContent=Math.round(s.speed);$('alt').textContent=Math.round(s.alt).toLocaleString();$('hdg').textContent=String(Math.round(s.heading)).padStart(3,'0');$('vs').textContent=Math.round(s.vs);
+ $('message').textContent=s.alt<8?(s.speed<53?'RUNWAY · ACCELERATING':'ROTATE · GENTLY RAISE THE NOSE'):(s.vs>150?'CLIMBING · MAINTAIN CONTROL':s.vs< -150?'DESCENDING · WATCH YOUR ALTITUDE':'CRUISE · ENJOY THE FLIGHT');
+}
+function sky(){
+ let g=ctx.createLinearGradient(0,0,0,H*.72);g.addColorStop(0,'#4d86b2');g.addColorStop(.65,'#9cc7d9');g.addColorStop(1,'#e2d7b8');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // distant cloud banks
+ for(let i=0;i<13;i++){let x=((i*197-s.heading*2+W*2)%(W+250))-100,y=H*.18+(i%4)*H*.075;ctx.fillStyle='rgba(255,255,255,.24)';ctx.beginPath();ctx.ellipse(x,y,45+(i%3)*20,10+(i%2)*7,0,0,Math.PI*2);ctx.fill()}
+}
+function landscape(){
+ let horizon=H*.53-s.alt*.0009-s.pitch*2.2;
+ ctx.fillStyle='#728b63';ctx.fillRect(0,horizon,W,H-horizon);
+ // rolling terrain bands
+ for(let j=0;j<6;j++){ctx.beginPath();ctx.moveTo(0,horizon+j*H*.055);for(let x=0;x<=W;x+=30){let y=horizon+j*H*.055+Math.sin(x*.008+j*2+s.heading*.015)*10+Math.sin(x*.021+j)*5;ctx.lineTo(x,y)}ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fillStyle=['#788d61','#6e8559','#637c52','#58724c','#4e6846','#455f40'][j];ctx.fill()}
+ // distant buildings
+ for(let i=0;i<35;i++){let x=(i*113+W*.03-s.heading*3)%(W+60);let y=horizon+20+(i%5)*10;ctx.fillStyle=i%3?'#777e78':'#a4a08c';ctx.fillRect(x,y,12+(i%4)*8,8+(i%3)*7)}
+ // runway perspective, offset toward center based on heading
+ let cx=W*.5+Math.sin((s.heading-360)*Math.PI/180)*W*.7;
+ ctx.fillStyle='#343a3c';ctx.beginPath();ctx.moveTo(cx-W*.035,horizon+30);ctx.lineTo(cx+W*.035,horizon+30);ctx.lineTo(cx+W*.42,H+50);ctx.lineTo(cx-W*.42,H+50);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#f1eee0';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,horizon+45);ctx.lineTo(cx,H+20);ctx.stroke();
+ for(let i=0;i<8;i++){let y=horizon+55+i*i*4;ctx.fillStyle='#eee9d8';ctx.fillRect(cx-3,y,6,Math.max(2,i*1.1))}
+ // runway edge
+ ctx.strokeStyle='rgba(255,255,255,.65)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx-W*.035,horizon+30);ctx.lineTo(cx-W*.42,H+50);ctx.moveTo(cx+W*.035,horizon+30);ctx.lineTo(cx+W*.42,H+50);ctx.stroke();
+}
+function plane(){
+ ctx.save();ctx.translate(W/2,H*.63);ctx.rotate(s.bank*Math.PI/180*.5);
+ // shadow/canopy and wings
+ ctx.fillStyle='#d8e0df';ctx.strokeStyle='#27343b';ctx.lineWidth=2;
+ ctx.beginPath();ctx.moveTo(-W*.27,8);ctx.lineTo(-W*.055,-7);ctx.lineTo(-W*.02,-13);ctx.lineTo(W*.02,-13);ctx.lineTo(W*.055,-7);ctx.lineTo(W*.27,8);ctx.lineTo(W*.055,4);ctx.lineTo(W*.03,15);ctx.lineTo(-W*.03,15);ctx.lineTo(-W*.055,4);ctx.closePath();ctx.fill();ctx.stroke();
+ ctx.fillStyle='#9fb9c2';ctx.beginPath();ctx.moveTo(-12,-8);ctx.lineTo(0,-31);ctx.lineTo(12,-8);ctx.lineTo(7,18);ctx.lineTo(-7,18);ctx.closePath();ctx.fill();ctx.stroke();
+ ctx.fillStyle='#263b49';ctx.beginPath();ctx.ellipse(0,-10,7,12,0,0,Math.PI*2);ctx.fill();
+ ctx.restore();
+}
+function cockpit(){
+ // light vignette
+ let vg=ctx.createRadialGradient(W/2,H*.5,Math.min(W,H)*.2,W/2,H*.5,Math.max(W,H)*.8);vg.addColorStop(.65,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.25)');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+ if(s.view===1){
+  ctx.fillStyle='rgba(12,22,27,.9)';ctx.fillRect(0,H*.82,W,H*.18);
+  ctx.fillStyle='#9db3bd';ctx.font='12px Arial';ctx.fillText('C172 · PANEL VIEW',18,H*.86);
+  ctx.fillStyle='#f5f0db';ctx.font='bold 16px monospace';ctx.fillText('ALT '+Math.round(s.alt)+' FT',18,H*.91);ctx.fillText('IAS '+Math.round(s.speed)+' KT',W*.34,H*.91);ctx.fillText('HDG '+Math.round(s.heading)+'°',W*.66,H*.91);
+  ctx.strokeStyle='#a9b8bd';ctx.lineWidth=5;ctx.strokeRect(W*.04,H*.04,W*.92,H*.73);
+ }
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);sky();landscape();plane();cockpit();
+}
+let last=performance.now();
+function loop(now){let dt=Math.min((now-last)/1000,.04);last=now;update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
