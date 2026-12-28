@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Mumbai C172 Flight Simulator</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:dark;--glass:rgba(7,17,26,.88);--line:#78909c;--ink:#f1f5f6}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#091923;color:var(--ink);font-family:system-ui,-apple-system,Arial;touch-action:manipulation}
+#map{position:absolute;inset:0;background:#aab7a0}
+.leaflet-container{background:#aab7a0}
+.leaflet-control-attribution{font-size:9px!important}
+#top{position:absolute;z-index:700;top:env(safe-area-inset-top,0px);left:8px;right:8px;display:flex;gap:6px;align-items:flex-start;justify-content:space-between;pointer-events:none}
+.glass{background:var(--glass);border:1px solid rgba(210,230,240,.34);border-radius:9px;box-shadow:0 2px 10px #0005;backdrop-filter:blur(6px)}
+#title{padding:8px 10px;font-size:11px;font-weight:800;letter-spacing:.8px}
+#title small{display:block;color:#b9cbd3;font-size:9px;font-weight:500;letter-spacing:0;margin-top:2px}
+#instruments{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.metric{min-width:61px;text-align:center;padding:6px 7px;font-size:9px;color:#b9cbd3}
+.metric b{display:block;color:white;font-size:16px;font-variant-numeric:tabular-nums}
+#status{position:absolute;z-index:700;top:75px;left:50%;transform:translateX(-50%);padding:7px 10px;font-size:11px;white-space:nowrap;max-width:92vw;text-align:center}
+#bottom{position:absolute;z-index:700;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;align-items:end;justify-content:space-between;gap:8px;pointer-events:none}
+#flightControls,#rightControls{display:flex;gap:5px;align-items:end;pointer-events:auto}
+button{border:1px solid rgba(255,255,255,.4);background:rgba(7,17,26,.9);color:#fff;border-radius:9px;padding:12px 13px;min-height:48px;font-weight:750;font-size:12px;touch-action:none}
+button:active,button.active{background:#245875}
+#throttleBox{padding:6px 8px;font-size:9px;text-align:center;min-width:92px;pointer-events:auto}
+#throttle{width:100%;accent-color:#d7e9f0}
+#mapToggle{min-width:86px}
+#help{position:absolute;z-index:900;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(91vw,470px);max-height:84vh;overflow:auto;padding:18px;line-height:1.42}
+#help h1{font-size:21px;margin:0 0 5px}
+#help p{font-size:13px;color:#d4e0e5}
+#help .note{font-size:11px;color:#aebfc8}
+#help button{background:#d9e8ee;color:#12232c;border:0;width:100%;margin-top:8px}
+#attitude{position:absolute;z-index:650;left:50%;top:50%;transform:translate(-50%,-50%);width:112px;height:112px;border-radius:50%;border:3px solid #dce6e9;overflow:hidden;box-shadow:0 2px 9px #0008;pointer-events:none;opacity:.9}
+#attSky{position:absolute;inset:0 0 50%;background:#4d9bc1}
+#attGround{position:absolute;inset:50% 0 0;background:#795f43}
+#attHorizon{position:absolute;left:0;right:0;top:50%;height:2px;background:white}
+#attWing{position:absolute;left:20%;right:20%;top:49%;height:4px;background:#ffe59a;border-radius:4px;box-shadow:0 0 0 1px #17242a}
+#legend{position:absolute;z-index:650;right:9px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);padding:6px 8px;font-size:9px;pointer-events:none}
+.plane-marker{width:38px;height:38px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 2px #000)}
+.plane-marker svg{width:34px;height:34px;transform-origin:50% 50%}
+.leaflet-control-zoom{margin-top:85px!important}
+@media(max-width:650px){#title{font-size:9px}.metric{min-width:52px;padding:5px}.metric b{font-size:14px}button{padding:10px 9px;font-size:10px;min-height:44px}#attitude{width:88px;height:88px}#status{top:70px;font-size:10px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="top">
+ <div id="title" class="glass">MUMBAI FLIGHT SIMULATOR<small>CESSNA 172 SKYHAWK · VABB · FREE FLIGHT</small></div>
+ <div id="instruments">
+  <div class="glass metric">AIRSPEED<b id="ias">0</b>KT</div>
+  <div class="glass metric">ALTITUDE<b id="alt">0</b>FT</div>
+  <div class="glass metric">HEADING<b id="hdg">270</b>°</div>
+  <div class="glass metric">V/S<b id="vs">0</b>FPM</div>
+ </div>
+</div>
+<div id="status" class="glass">PARKED ON RUNWAY 09/27 · SET THROTTLE TO BEGIN</div>
+<div id="attitude"><div id="attSky"></div><div id="attGround"></div><div id="attHorizon"></div><div id="attWing"></div></div>
+<div id="legend" class="glass">10 KM FLIGHT AREA · MAP DATA © OPENSTREETMAP · IMAGERY © OPENAERIALMAP CONTRIBUTORS</div>
+<div id="bottom">
+ <div id="flightControls">
+  <button id="left">◀ LEFT</button><button id="right">RIGHT ▶</button>
+  <button id="pitchUp">▲ PITCH</button><button id="pitchDown">▼</button>
+  <div id="throttleBox" class="glass">THROTTLE <b id="thrVal">0%</b><input id="throttle" type="range" min="0" max="100" value="0"></div>
+ </div>
+ <div id="rightControls"><button id="mapToggle">MAP LAYER</button><button id="pause">PAUSE</button></div>
+</div>
+<div id="help" class="glass">
+ <h1>Mumbai · Cessna 172</h1>
+ <p>A map-based, touch-friendly flight simulator centered on Chhatrapati Shivaji Maharaj International Airport (VABB). Fly the C172 around the airport in a roughly 10 km radius.</p>
+ <p><b>Takeoff:</b> Set throttle high and accelerate down runway 09/27. Above about 55 knots, hold PITCH briefly to lift off.</p>
+ <p><b>Control:</b> Hold LEFT / RIGHT to turn. Hold PITCH to climb; ▼ to lower the nose. Reduce throttle to slow down. Keep an eye on altitude and vertical speed.</p>
+ <p><b>Scenery:</b> The AERIAL layer requests openly licensed OpenAerialMap imagery where coverage exists. If imagery is unavailable for a spot, switch to MAP LAYER for OpenStreetMap airport and road detail. Imagery is streamed as you view it; it is not stored as a 100–200 MB offline package.</p>
+ <p class="note">This is an entertainment prototype with simplified flight physics, not a real flight-training device. Satellite/aerial coverage and resolution vary by location. OpenAerialMap imagery is subject to each image's license and attribution.</p>
+ <button id="start">START FLIGHT</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+if(typeof L==='undefined'){
+  const help=$('help');
+  help.innerHTML='<h1>Simulator could not load</h1><p>The map engine did not load. Check your internet connection, then reload this page in Safari.</p><button id="retry">RELOAD SIMULATOR</button>';
+  $('retry').onclick=()=>location.reload();
+  return;
+}
+const map=L.map('map',{zoomControl:true,preferCanvas:true,zoomSnap:.5}).setView([19.0896,72.8656],15);
+const aerial=L.tileLayer('https://global.imagery.hotosm.org/{z}/{x}/{y}.png',{maxZoom:19, minZoom:2, attribution:'Imagery © OpenAerialMap / Open Imagery Network contributors (CC BY 4.0)',crossOrigin:true});
+const streets=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
+let aerialOn=true;aerial.addTo(map);
+const airport=L.circle([19.0896,72.8656],{radius:10000,color:'#ffe08a',weight:1,dashArray:'5 7',fill:false}).addTo(map);
+const runway=L.polyline([[19.0897,72.8785],[19.0897,72.8520]],{color:'#f6f4dc',weight:2,dashArray:'8 5',opacity:.8}).addTo(map);
+const runwayLabel=L.marker([19.0903,72.8655],{interactive:false,icon:L.divIcon({className:'',html:'<div style="font:700 10px Arial;color:white;text-shadow:0 1px 3px #000;white-space:nowrap">RWY 09 / 27 · VABB</div>',iconSize:[130,16],iconAnchor:[65,8]})}).addTo(map);
+let s={lat:19.0897,lon:72.8785,heading:270,speed:0,alt:0,vs:0,pitch:0,bank:0,throttle:0,airborne:false,paused:false,started:false};
+const keys={left:false,right:false,up:false,down:false};
+const planeIcon=L.divIcon({className:'',html:'<div class="plane-marker"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M30 3 Q32 0 34 3 L39 25 L60 39 Q63 42 60 44 L38 39 L36 55 L44 60 L43 63 L32 59 L21 63 L20 60 L28 55 L26 39 L4 44 Q1 42 4 39 L25 25 Z" fill="#f2f4e9" stroke="#172c38" stroke-width="2"/></svg></div>',iconSize:[38,38],iconAnchor:[19,19]});
+const plane=L.marker([s.lat,s.lon],{icon:planeIcon,interactive:false}).addTo(map);
+function updateMarker(){plane.setLatLng([s.lat,s.lon]);const el=plane.getElement();if(el){const svg=el.querySelector('svg');if(svg)svg.style.transform=`rotate(${s.heading}deg)`}}
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const rad=x=>x*Math.PI/180;
+function distanceKm(a,b,c,d){const R=6371,dp=rad(c-a),dl=rad(d-b);const q=Math.sin(dp/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(dl/2)**2;return 2*R*Math.asin(Math.sqrt(q))}
+function hold(id,k){const el=$(id);const on=e=>{e.preventDefault();keys[k]=true;el.classList.add('active')},off=e=>{e.preventDefault();keys[k]=false;el.classList.remove('active')};el.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(x=>el.addEventListener(x,off))}
+hold('left','left');hold('right','right');hold('pitchUp','up');hold('pitchDown','down');
+$('throttle').addEventListener('input',e=>{s.throttle=+e.target.value/100;$('thrVal').textContent=e.target.value+'%'});
+$('mapToggle').onclick=()=>{if(aerialOn){map.removeLayer(aerial);streets.addTo(map);$('mapToggle').textContent='AERIAL'}else{map.removeLayer(streets);aerial.addTo(map);$('mapToggle').textContent='MAP LAYER'}aerialOn=!aerialOn};
+$('pause').onclick=()=>{s.paused=!s.paused;$('pause').textContent=s.paused?'RESUME':'PAUSE'};
+const startFlight=()=>{$('help').style.display='none';s.started=true;map.invalidateSize()};
+$('start').addEventListener('click',startFlight);
+$('start').addEventListener('touchend',e=>{e.preventDefault();startFlight()},{passive:false});
+function tick(dt){
+ if(!s.started||s.paused)return;
+ const target=s.throttle*112;
+ s.speed+=(target-s.speed)*Math.min(1,dt*.13);
+ const steer=(keys.left?-1:0)+(keys.right?1:0);
+ if(s.airborne){
+  s.bank+=(steer*28-s.bank)*dt*1.5;
+  s.heading=(s.heading+steer*(s.speed/26)*dt*2.2+360)%360;
+  const p=(keys.up?1:0)-(keys.down?1:0);
+  s.pitch=clamp(s.pitch+p*dt*18,-15,18);
+  if(!p)s.pitch+=(1-s.pitch)*dt*.2;
+  s.vs=clamp((s.speed-43)*11+s.pitch*95-(s.throttle<.18?240:0),-1800,1800);
+  s.alt=clamp(s.alt+s.vs*dt/60,0,10000);
+  if(s.alt===0&&s.vs<0){s.airborne=false;s.speed=Math.min(s.speed,45);s.pitch=0}
+ }else{
+  s.bank=0;s.vs=0;s.alt=0;
+  if(s.speed>55&&keys.up){s.airborne=true;s.pitch=7;s.vs=450}
+  // Keep ground roll aligned with runway.
+  s.heading=270;
+ }
+ if(s.airborne||s.speed>2){
+  const nmPerSec=s.speed/3600/3600*6076.12; // knots -> nautical miles/sec, converted below
+  const kmh=s.speed*1.852;
+  const km=kmh*dt/3600;
+  const north=km*Math.cos(rad(s.heading)),east=km*Math.sin(rad(s.heading));
+  s.lat+=north/111.32;s.lon+=east/(111.32*Math.cos(rad(s.lat)));
+  if(distanceKm(19.0896,72.8656,s.lat,s.lon)>10){s.lat=19.0896+(s.lat-19.0896)*.995;s.lon=72.8656+(s.lon-72.8656)*.995;s.heading=(s.heading+180)%360}
+ }
+ updateMarker();
+ $('ias').textContent=Math.round(s.speed);$('alt').textContent=Math.round(s.alt).toLocaleString();$('hdg').textContent=String(Math.round(s.heading)).padStart(3,'0');$('vs').textContent=Math.round(s.vs);
+ $('status').textContent=!s.airborne?(s.speed<55?'RUNWAY 09/27 · ACCELERATING':'ROTATE · HOLD PITCH TO LIFT OFF'):(s.vs>120?'CLIMB · CESSNA 172':s.vs< -120?'DESCENDING · WATCH YOUR ALTITUDE':'AIRBORNE · MUMBAI CONTROL AREA');
+ $('attGround').style.transform=`translateY(${s.pitch*1.2}px) rotate(${s.bank*.45}deg)`;$('attSky').style.transform=`translateY(${s.pitch*1.2}px) rotate(${s.bank*.45}deg)`;$('attHorizon').style.transform=`translateY(${s.pitch*1.2}px) rotate(${s.bank*.45}deg)`;
+}
+let last=performance.now(),lastPan=0;function frame(t){const dt=Math.min((t-last)/1000,.05);last=t;tick(dt);if(s.started&&!s.paused&&t-lastPan>900){map.panTo([s.lat,s.lon],{animate:false});lastPan=t}requestAnimationFrame(frame)}requestAnimationFrame(frame);
+map.on('dragstart',()=>{});map.setMaxBounds([[18.99,72.75],[19.19,72.98]]);
+})();
+</script>
+</body>
+</html>
